@@ -70,6 +70,11 @@ class JournalMenuEx : public RE::JournalMenu {
 public:
     enum class Tab : std::uint32_t { kQuest, kPlayerInfo, kSystem };
 
+    // Hook-only class, never constructed or destroyed. With CommonLibSSE-NG 13.x the
+    // implicit destructor is deleted (JournalMenu's inline runtime data), which clang
+    // rejects as overriding the virtual base destructor; declare it without a definition.
+    ~JournalMenuEx() override;
+
     void Hook_Accept(RE::FxDelegateHandler::CallbackProcessor* a_cbReg)  // 01
     {
         _Accept(this, a_cbReg);

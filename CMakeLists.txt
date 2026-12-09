@@ -38,13 +38,34 @@ endif()
 # set(OUTPUT_FOLDER "C:/path/to/any/folder")
 
 # Setup your SKSE plugin as an SKSE plugin!
-find_package(CommonLibSSE CONFIG REQUIRED)
+# Skyrim 1.7.x needs CommonLibSSE-NG >= 13.1 (new address library format). The
+# vcpkg registry pinned in vcpkg-configuration.json predates that, so a source
+# checkout can be supplied instead (see BUILD-1.7.md).
+set(QJO_COMMONLIB_ROOT "" CACHE PATH "CommonLibSSE-NG source checkout (optional, for Skyrim 1.7.x)")
+if(QJO_COMMONLIB_ROOT)
+    set(ENABLE_SKYRIM_SE ON CACHE BOOL "" FORCE)
+    set(ENABLE_SKYRIM_AE ON CACHE BOOL "" FORCE)
+    set(ENABLE_SKYRIM_VR OFF CACHE BOOL "" FORCE)
+    set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(SKSE_SUPPORT_XBYAK ON CACHE BOOL "" FORCE)
+    set(COMMONLIB_PREBUILT OFF CACHE BOOL "" FORCE)
+    set(COMMONLIB_ENABLE_IPO OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${QJO_COMMONLIB_ROOT}" "${CMAKE_BINARY_DIR}/commonlib")
+    # The source build of CommonLib only defines add_commonlibsse_plugin() inside its own scope.
+    include("${QJO_COMMONLIB_ROOT}/cmake/CommonLibSSE.cmake")
+else()
+    find_package(CommonLibSSE CONFIG REQUIRED)
+endif()
 add_commonlibsse_plugin(${PROJECT_NAME} SOURCES src/main.cpp
     src/EventProcessor.cpp
     src/Utility.cpp
     src/QuestMenu.cpp
     src/Serialization.cpp) # <--- specifies plugin.cpp
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23) # <--- use C++23 standard
+if(QJO_COMMONLIB_ROOT)
+    # The original preset passed these via CMAKE_CXX_FLAGS; keep them plugin-local so CommonLib builds untouched.
+    target_compile_definitions(${PROJECT_NAME} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+endif()
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h) # <--- PCH.h is required!
 
 # When your SKSE .dll is compiled, this will automatically copy the .dll into your mods folder.
