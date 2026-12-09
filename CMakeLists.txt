@@ -60,7 +60,8 @@ add_commonlibsse_plugin(${PROJECT_NAME} SOURCES src/main.cpp
     src/EventProcessor.cpp
     src/Utility.cpp
     src/QuestMenu.cpp
-    src/Serialization.cpp) # <--- specifies plugin.cpp
+    src/Serialization.cpp
+    src/Translation.cpp) # <--- specifies plugin.cpp
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23) # <--- use C++23 standard
 if(QJO_COMMONLIB_ROOT)
     # The original preset passed these via CMAKE_CXX_FLAGS; keep them plugin-local so CommonLib builds untouched.

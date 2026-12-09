@@ -5,6 +5,7 @@
 #include "EventProcessor.h"
 #include "Scaleform.h"
 #include "Serialization.h"
+#include "Translation.h"
 
 bool Scaleform::knotworkStatus;
 
@@ -15,6 +16,7 @@ void SKSEMessageHandler(SKSE::MessagingInterface::Message* message) {
         case (SKSE::MessagingInterface::kDataLoaded):
             RE::UI::GetSingleton()->AddEventSink<RE::MenuOpenCloseEvent>(eventProcessor);
             Scaleform::QuestMenu::Register();
+            Translation::LoadTranslations();
             break;
 
         case (SKSE::MessagingInterface::kInputLoaded):

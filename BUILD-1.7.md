@@ -13,6 +13,10 @@ Changes on this branch:
 - `src/QuestMenu.h`: declare `JournalMenuEx`'s destructor. With CommonLibSSE-NG 13.x the
   implicit one is deleted and clang rejects it overriding the virtual base destructor.
   The class is only used for vtable hooks and is never constructed.
+- `src/Translation.cpp`: load `Interface/Translations/Quest Journal Overhaul_<LANG>.txt` into
+  the game's Scaleform translator at `kDataLoaded`. SKSE 2.3.x only imports translation files
+  named after loaded .esp/.esm/.esl files; this mod has none, so the UI showed raw `$KEYS`.
+  Existing entries are kept (`insert`), so this is a no-op where SKSE already loaded the file.
 
 ## With MSVC (Windows)
 
@@ -65,6 +69,6 @@ cmake --build qjo-build
 # -> qjo-build/QuestJournalOverhaul.dll
 ```
 
-Tested: loads on Skyrim 1.7.104 with SKSE 2.3.1 (`loaded correctly`) and reads its quest
-category mapping. As the CommonLib docs note, a clean clang-cl build proves the toolchain,
+Tested on Skyrim 1.7.104 with SKSE 2.3.1: loads (`loaded correctly`), reads its quest category
+mapping and translations, and the journal works in game (categories, map button). As the CommonLib docs note, a clean clang-cl build proves the toolchain,
 not runtime correctness; report in-game issues.
