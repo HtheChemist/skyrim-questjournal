@@ -88,7 +88,11 @@ public:
         if (a_message.type == Message::kShow) {
             auto ui = RE::UI::GetSingleton();
             auto uiStr = RE::InterfaceStrings::GetSingleton();
-            if (ui->IsMenuOpen(uiStr->mapMenu)) {
+            if (pendingTab >= 0) {
+                // Opened from the quest menu via a gamepad tab switch.
+                *_savedTabIdx = static_cast<Tab>(pendingTab);
+                pendingTab = -1;
+            } else if (ui->IsMenuOpen(uiStr->mapMenu)) {
                 *_savedTabIdx = Tab::kQuest;
             } else {
                 *_savedTabIdx = Tab::kSystem;
@@ -111,6 +115,8 @@ public:
 
     static inline REL::Relocation<Accept_t> _Accept;
     static inline REL::Relocation<ProcessMessage_t> _ProcessMessage;
+    // Tab to show the next time the journal opens, or -1 for the default behaviour.
+    static inline int pendingTab = -1;
     static inline REL::Relocation<Tab*> _savedTabIdx{RELOCATION_ID(520167, 406697)};
 };
 

@@ -122,6 +122,58 @@ RE::BSEventNotifyControl EventProcessor::ProcessEvent(const RE::MenuOpenCloseEve
     return RE::BSEventNotifyControl::kContinue;
 }
 
+namespace {
+    // Persist the quest menu state (last quest, viewed quests, hide-completed) before it closes.
+    void SaveQuestMenuState() {
+        auto ui = RE::UI::GetSingleton();
+        if (auto menu = ui->GetMenu(Scaleform::QuestMenu::MENU_NAME); menu) {
+            logger::info("Saving last quest displayed.");
+            RE::GFxValue lastQuest1;
+            RE::GFxValue lastQuest2;
+            menu->uiMovie->GetVariable(&lastQuest1, "_root.QuestJournal_mc.currentQuest");
+            if (lastQuest1.HasMember("formID")) {
+                lastQuest1.GetMember("formID", &lastQuest2);
+                lastQuestFormID = lastQuest2.GetString();
+                logger::info("Last displayed quest: {}", lastQuestFormID);
+            }
+            logger::info("Saving viewed quests.");
+            RE::GFxValue viewedQuestsList;
+            menu->uiMovie->GetVariable(&viewedQuestsList, "_root.QuestJournal_mc.aViewedQuests");
+            for (std::uint32_t i = 0; i < viewedQuestsList.GetArraySize(); ++i) {
+                RE::GFxValue viewedEntry;
+                viewedQuestsList.GetElement(i, &viewedEntry);
+                Serialization::ViewedQuests.insert(viewedEntry.GetString());
+            }
+            logger::info("Saving Hide Completed state.");
+            RE::GFxValue hideCompletedQuests;
+            menu->uiMovie->GetVariable(&hideCompletedQuests, "_root.QuestJournal_mc.bHideCompleted");
+            hideCompletedState = hideCompletedQuests.GetBool();
+        } else {
+            logger::warn("Couldn't get last displayed quest.");
+        }
+    }
+
+    // Gamepad tab switching out of the quest menu. The vanilla journal cycles tabs with LT/RT
+    // (LB/RB on remote devices), but the quest menu is a separate menu that used those buttons
+    // only for scrolling, so there was no way back to the Stats/System tabs with a controller.
+    int GetGamepadTabTarget(RE::ButtonEvent* a_event) {
+        if (a_event->GetDevice() != RE::INPUT_DEVICE::kGamepad) {
+            return -1;
+        }
+        using Key = RE::BSWin32GamepadDevice::Key;
+        switch (a_event->GetIDCode()) {
+            case Key::kLeftTrigger:
+            case Key::kLeftShoulder:
+                return static_cast<int>(JournalMenuEx::Tab::kSystem);  // previous tab wraps to System
+            case Key::kRightTrigger:
+            case Key::kRightShoulder:
+                return static_cast<int>(JournalMenuEx::Tab::kPlayerInfo);  // next tab is Stats
+            default:
+                return -1;
+        }
+    }
+}
+
 RE::BSEventNotifyControl EventProcessor::ProcessEvent(RE::InputEvent* const* eventPtr,
                                                       RE::BSTEventSource<RE::InputEvent*>*) {
     if (!eventPtr || !*eventPtr || !RE::Main::GetSingleton()->gameActive) {
@@ -136,34 +188,21 @@ RE::BSEventNotifyControl EventProcessor::ProcessEvent(RE::InputEvent* const* eve
         auto userEvent = RE::UserEvents::GetSingleton();
         if (buttonEvent->IsDown()) {
             auto ui = RE::UI::GetSingleton();
+            if (ui->IsMenuOpen(Scaleform::QuestMenu::MENU_NAME)) {
+                if (const auto tab = GetGamepadTabTarget(buttonEvent); tab >= 0) {
+                    SaveQuestMenuState();
+                    Scaleform::QuestMenu::Hide();
+                    JournalMenuEx::pendingTab = tab;
+                    if (auto uiMessageQueue = RE::UIMessageQueue::GetSingleton(); uiMessageQueue) {
+                        uiMessageQueue->AddMessage(RE::JournalMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kShow, nullptr);
+                    }
+                    return RE::BSEventNotifyControl::kContinue;
+                }
+            }
             if (buttonEvent->QUserEvent() == userEvent->cancel || buttonEvent->QUserEvent() == userEvent->tweenMenu ||
                 buttonEvent->QUserEvent() == userEvent->journal) {
                 if (ui->IsMenuOpen(Scaleform::QuestMenu::MENU_NAME)) {
-                    if (auto menu = ui->GetMenu(Scaleform::QuestMenu::MENU_NAME); menu) {
-                        logger::info("Saving last quest displayed.");
-                        RE::GFxValue lastQuest1;
-                        RE::GFxValue lastQuest2;
-                        menu->uiMovie->GetVariable(&lastQuest1, "_root.QuestJournal_mc.currentQuest");
-                        if (lastQuest1.HasMember("formID")) {
-                            lastQuest1.GetMember("formID", &lastQuest2);
-                            lastQuestFormID = lastQuest2.GetString();
-                            logger::info("Last displayed quest: {}", lastQuestFormID);
-                        }
-                        logger::info("Saving viewed quests.");
-                        RE::GFxValue viewedQuestsList;
-                        menu->uiMovie->GetVariable(&viewedQuestsList, "_root.QuestJournal_mc.aViewedQuests");
-                        for (std::uint32_t i = 0; i < viewedQuestsList.GetArraySize(); ++i) {
-                            RE::GFxValue viewedEntry;
-                            viewedQuestsList.GetElement(i, &viewedEntry);
-                            Serialization::ViewedQuests.insert(viewedEntry.GetString());
-                        }
-                        logger::info("Saving Hide Completed state.");
-                        RE::GFxValue hideCompletedQuests;
-                        menu->uiMovie->GetVariable(&hideCompletedQuests, "_root.QuestJournal_mc.bHideCompleted");
-                        hideCompletedState = hideCompletedQuests.GetBool();
-                    } else {
-                        logger::warn("Couldn't get last displayed quest.");
-                    }
+                    SaveQuestMenuState();
                     Scaleform::QuestMenu::Hide();
                     return RE::BSEventNotifyControl::kContinue;
                 } else if (buttonEvent->QUserEvent() == userEvent->journal) {
@@ -172,31 +211,7 @@ RE::BSEventNotifyControl EventProcessor::ProcessEvent(RE::InputEvent* const* eve
             //gamepad Y returns the dx code 32768 for some reason
             } else if (dxScanCode == 50 || dxScanCode == 279 || dxScanCode == 32768) {
                 if (ui->IsMenuOpen(Scaleform::QuestMenu::MENU_NAME)) {
-                    if (auto menu = ui->GetMenu(Scaleform::QuestMenu::MENU_NAME); menu) {
-                        logger::info("Saving last quest displayed.");
-                        RE::GFxValue lastQuest1;
-                        RE::GFxValue lastQuest2;
-                        menu->uiMovie->GetVariable(&lastQuest1, "_root.QuestJournal_mc.currentQuest");
-                        if (lastQuest1.HasMember("formID")) {
-                            lastQuest1.GetMember("formID", &lastQuest2);
-                            lastQuestFormID = lastQuest2.GetString();
-                            logger::info("Last displayed quest: {}", lastQuestFormID);
-                        }
-                        logger::info("Saving viewed quests.");
-                        RE::GFxValue viewedQuestsList;
-                        menu->uiMovie->GetVariable(&viewedQuestsList, "_root.QuestJournal_mc.aViewedQuests");
-                        for (std::uint32_t i = 0; i < viewedQuestsList.GetArraySize(); ++i) {
-                            RE::GFxValue viewedEntry;
-                            viewedQuestsList.GetElement(i, &viewedEntry);
-                            Serialization::ViewedQuests.insert(viewedEntry.GetString());
-                        }
-                        logger::info("Saving Hide Completed state.");
-                        RE::GFxValue hideCompletedQuests;
-                        menu->uiMovie->GetVariable(&hideCompletedQuests, "_root.QuestJournal_mc.bHideCompleted");
-                        hideCompletedState = hideCompletedQuests.GetBool();
-                    } else {
-                        logger::warn("Couldn't get last displayed quest.");
-                    }
+                    SaveQuestMenuState();
                 }
             }
         }
