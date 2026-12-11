@@ -1,0 +1,85 @@
+# Builds QuestJournalOverhaul.dll for Skyrim 1.7.x with MSVC against CommonLibSSE-NG 13.1.0
+# (alandtse fork, commit pinned in BUILD-1.7.md). Uploads the DLL as an artifact.
+name: Build (1.7)
+
+on:
+  push:
+    branches: [skyrim-1.7.104]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/vcpkg_binary_cache,readwrite"
+      COMMONLIB_COMMIT: 12d61f3c39f7d4ba1b1ab543df2bca0e613dc747  # CommonLibSSE-NG v13.1.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qjo
+
+      - name: Fetch CommonLibSSE-NG 13.1.0
+        shell: pwsh
+        run: |
+          git init CommonLibSSE-NG
+          git -C CommonLibSSE-NG remote add origin https://github.com/alandtse/CommonLibSSE-NG.git
+          git -C CommonLibSSE-NG fetch --depth 1 origin $env:COMMONLIB_COMMIT
+          git -C CommonLibSSE-NG checkout --detach FETCH_HEAD
+
+      # The repo's manifest pulls a prebuilt CommonLib from a third-party registry that predates 1.7.
+      # For the source build we only need CommonLib's own dependencies plus the plugin's.
+      - name: Use a CI vcpkg manifest
+        shell: pwsh
+        working-directory: qjo
+        run: |
+          Remove-Item vcpkg-configuration.json
+          @'
+          {
+            "name": "questjournaloverhaul",
+            "version-string": "1.2.0",
+            "builtin-baseline": "00c5775211f45cd08b37fce0484b4cb940e422ab",
+            "dependencies": [
+              "directxmath", "directxtk", "fmt", "nlohmann-json", "rapidcsv",
+              "simpleini", "spdlog", "toml11", "xbyak"
+            ]
+          }
+          '@ | Set-Content -Encoding utf8 vcpkg.json
+
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/vcpkg_binary_cache
+          key: vcpkg-bin-${{ env.COMMONLIB_COMMIT }}-${{ hashFiles('qjo/.github/workflows/build-1.7.yml') }}
+          restore-keys: vcpkg-bin-
+
+      - name: Clone vcpkg
+        shell: pwsh
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git
+          ./vcpkg/bootstrap-vcpkg.bat -disableMetrics
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        shell: pwsh
+        working-directory: qjo
+        env:
+          VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+        run: cmake --preset release "-DQJO_COMMONLIB_ROOT=${{ github.workspace }}/CommonLibSSE-NG"
+
+      - name: Build
+        shell: pwsh
+        working-directory: qjo
+        run: cmake --build build/release
+
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuestJournalOverhaul-1.7-test
+          path: |
+            qjo/build/release/QuestJournalOverhaul.dll
+            qjo/build/release/QuestJournalOverhaul.pdb
+          if-no-files-found: error
